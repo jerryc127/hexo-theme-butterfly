@@ -119,5 +119,6 @@ Snackbar:
 
 loading: 로딩 중...
 load_more: 더 보기
+gallery_error: 갤러리를 불러오지 못했습니다
 
 error404: 페이지를 찾을 수 없습니다.

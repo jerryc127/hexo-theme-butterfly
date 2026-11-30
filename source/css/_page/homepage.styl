@@ -67,12 +67,20 @@ $indexEnable = hexo-config('cover.index_enable')
           height: 230px
 
       if ($indexLayout == 5 || ($indexLayout == 7)) && $indexEnable
+        // Fill the whole card, so the cover also covers the space freed by long info
+        position: absolute
+        top: 0
+        right: 0
+        bottom: 0
+        left: 0
+
         &:before
           position: absolute
           z-index: 1
           width: 100%
           height: 100%
-          background-color: rgba(18, 18, 18, .4)
+          background-color: rgba(18, 18, 18, .3)
+          background-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0%, rgba(0, 0, 0, .35) 45%, rgba(0, 0, 0, .68) 100%)
           content: ''
           backdrop-filter: blur(3px)
 
@@ -94,12 +102,16 @@ $indexEnable = hexo-config('cover.index_enable')
 
       if ($indexLayout == 5 || ($indexLayout == 7)) && $indexEnable
         &:not(.no-cover)
-          position: absolute
-          top: 50%
+          position: relative
           z-index: 2
+          display: flex
+          flex-direction: column
+          justify-content: center
           width: 100%
+          // Keep the cover height as the minimum, but never clip long info
+          min-height: 17em
           color: var(--text-highlight-color)
-          transform: translateY(-50%)
+          text-shadow: 0 1px 3px rgba(0, 0, 0, .5)
           --text-highlight-color: rgba(255, 255, 255, 1)
           --card-meta: rgba(255, 255, 255, .7)
 

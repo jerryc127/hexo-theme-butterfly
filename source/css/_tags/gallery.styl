@@ -114,25 +114,38 @@
     .gallery-data
       display: none
 
+    // Shown when the gallery data or the InfiniteGrid script fails to load
+    .gallery-error
+      padding: 20px 0
+      color: var(--font-color)
+      font-size: .9em
+      opacity: .6
+
     button
-      margin-top: 25px
-      padding: 8px 14px
+      display: inline-flex
+      align-items: center
+      justify-content: center
+      gap: 8px
+      margin: 24px auto 0
+      min-width: 160px
+      padding: 10px 26px
       background: var(--btn-bg)
       color: var(--btn-color)
-      font-weight: bold
-      font-size: 1.1em
-      transition: all .3s
-      addBorderRadius(5)
+      font-size: 1em
+      font-weight: 600
+      letter-spacing: .02em
+      addBorderRadius(8)
+      @extend .btn-effects
 
       &:hover
         background: var(--btn-hover-color)
 
-        i
-          margin-left: 8px
+      &:focus-visible
+        outline: 2px solid var(--btn-hover-color)
+        outline-offset: 2px
 
       i
-        margin-left: 4px
-        transition: all .3s
+        font-size: .9em
 
   .loading-container
     display: inline-block

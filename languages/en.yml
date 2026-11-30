@@ -119,5 +119,6 @@ Snackbar:
 
 loading: Loading...
 load_more: Load More
+gallery_error: Failed to load gallery
 
 error404: Page Not Found

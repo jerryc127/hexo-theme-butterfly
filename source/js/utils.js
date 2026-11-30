@@ -280,6 +280,7 @@
 
     setLoading: {
       add: ele => {
+        if (ele.nextElementSibling?.classList.contains('loading-container')) return
         const html = `
         <div class="loading-container">
           <div class="loading-item">
@@ -289,8 +290,10 @@
       `
         ele.insertAdjacentHTML('afterend', html)
       },
+      // The next sibling may be the load more button, only remove the spinner
       remove: ele => {
-        ele.nextElementSibling.remove()
+        const next = ele.nextElementSibling
+        if (next?.classList.contains('loading-container')) next.remove()
       }
     },
 

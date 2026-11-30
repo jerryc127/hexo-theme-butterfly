@@ -286,14 +286,18 @@ document.addEventListener('DOMContentLoaded', () => {
       : 0
 
     // Gallery configuration
+    const hasResizeObserver = typeof ResizeObserver !== 'undefined'
     const igConfig = {
       gap: 5,
       isConstantSize: true,
       sizeRange: [150, 600],
-      // useResizeObserver: true,
-      // observeChildren: true,
+      // Re-layout when the container width changes, e.g. sidebar toggle or tab switch
+      useResizeObserver: hasResizeObserver,
+      observeChildren: hasResizeObserver,
+      autoResize: !hasResizeObserver,
+      // Keep every item mounted, so lazyload and lightbox are not re-run on scroll back
+      useRecycle: false,
       useTransform: true
-      // useRecycle: false
     }
 
     const ig = new InfiniteGrid.JustifiedInfiniteGrid(container, igConfig)
@@ -307,10 +311,26 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
 
+    // A remote gallery JSON must not be able to inject a script URL into src
+    const sanitizeUrl = url => {
+      const value = String(url ?? '').trim()
+      if (!value) return ''
+
+      let parsed
+      try {
+        parsed = new URL(value, window.location.href)
+      } catch (error) {
+        return ''
+      }
+
+      if (parsed.protocol === 'data:') return /^data:image\//i.test(value) ? value : ''
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : ''
+    }
+
     const createImageItem = item => {
       const alt = item.alt ? `alt="${sanitizeString(item.alt)}"` : ''
       const title = item.title ? `title="${sanitizeString(item.title)}"` : ''
-      const url = item.url ? sanitizeString(item.url) : ''
+      const url = sanitizeString(sanitizeUrl(item.url))
       return `<div class="item">
         <img src="${url}" data-grid-maintained-target="true" ${alt} ${title} />
       </div>`
@@ -321,22 +341,27 @@ document.addEventListener('DOMContentLoaded', () => {
       return data.slice(startIndex, startIndex + count).map(createImageItem)
     }
 
+    const appendItems = (nextGroupKey, count, isFirst) => {
+      ig.append(getItems(nextGroupKey, count, isFirst), nextGroupKey)
+    }
+
     // Load more button
-    const addLoadMoreButton = container => {
+    let isLoadMoreButtonShown = false
+    const addLoadMoreButton = () => {
+      if (isLoadMoreButtonShown) return
+      isLoadMoreButtonShown = true
+
       const button = document.createElement('button')
-      button.innerHTML = `${GLOBAL_CONFIG.infinitegrid.buttonText}<i class="fa-solid fa-arrow-down"></i>`
+      button.innerHTML = `<span>${GLOBAL_CONFIG.infinitegrid.buttonText}</span><i class="fa-solid fa-arrow-down"></i>`
 
       button.addEventListener('click', () => {
+        isLoadMoreButtonShown = false
         button.remove()
         btf.setLoading.add(container)
         appendItems(ig.getGroups().length + 1, limit)
       }, { once: true })
 
       container.insertAdjacentElement('afterend', button)
-    }
-
-    const appendItems = (nextGroupKey, count, isFirst) => {
-      ig.append(getItems(nextGroupKey, count, isFirst), nextGroupKey)
     }
 
     // Event handlers
@@ -353,20 +378,20 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const { updated, isResize, mounted } = e
+
+      // Settle the loading state before the guard below, otherwise a resize only
+      // render of the last group leaves the spinner behind
+      if (ig.getGroups().length >= maxGroupKey) {
+        btf.setLoading.remove(container)
+        !tabs && ig.off('renderComplete', handleRenderComplete)
+      } else if (isButton && mounted.length) {
+        btf.setLoading.remove(container)
+        addLoadMoreButton()
+      }
+
       if (!updated.length || !mounted.length || isResize) return
 
       btf.loadLightbox(container.querySelectorAll('img:not(.medium-zoom-image)'))
-
-      if (ig.getGroups().length === maxGroupKey) {
-        btf.setLoading.remove(container)
-        !tabs && ig.off('renderComplete', handleRenderComplete)
-        return
-      }
-
-      if (isButton) {
-        btf.setLoading.remove(container)
-        addLoadMoreButton(container)
-      }
     }
 
     const handleRequestAppend = btf.debounce(e => {
@@ -393,6 +418,16 @@ document.addEventListener('DOMContentLoaded', () => {
     btf.addGlobalFn('pjaxSendOnce', () => ig.destroy())
   }
 
+  // Keep the gallery visible and explain why it is empty instead of hiding it
+  const showGalleryError = element => {
+    if (element.classList.contains('loaded')) return
+    element.classList.add('loaded')
+    const errorElement = document.createElement('div')
+    errorElement.className = 'gallery-error'
+    errorElement.textContent = GLOBAL_CONFIG.infinitegrid.errorText || 'Failed to load gallery'
+    element.appendChild(errorElement)
+  }
+
   const addJustifiedGallery = async (elements, tabs = false) => {
     if (!elements.length) return
 
@@ -408,24 +443,41 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const container = element.firstElementChild
+        // A broken markup should not stop the remaining galleries from rendering
+        if (!container) {
+          showGalleryError(element)
+          continue
+        }
+
         const content = container.textContent
-        container.textContent = ''
+        let data
         try {
-          const data = element.getAttribute('data-type') === 'url' ? await fetchUrl(content) : JSON.parse(content)
+          data = element.getAttribute('data-type') === 'url' ? await fetchUrl(content) : JSON.parse(content)
           if (!Array.isArray(data)) throw new TypeError('Gallery data must be an array')
-          runJustifiedGallery(container, data, config)
-          element.classList.add('loaded')
         } catch (error) {
           console.error('Gallery data parsing failed:', error)
+          container.textContent = ''
+          showGalleryError(element)
+          continue
         }
+
+        // Clear the source data only after it has been parsed successfully
+        container.textContent = ''
+        runJustifiedGallery(container, data, config)
+        element.classList.add('loaded')
       }
     }
 
     if (typeof InfiniteGrid === 'function') {
       await initGallery()
     } else {
-      await btf.getScript(GLOBAL_CONFIG.infinitegrid.js)
-      await initGallery()
+      try {
+        await btf.getScript(GLOBAL_CONFIG.infinitegrid.js)
+        await initGallery()
+      } catch (error) {
+        console.error('Gallery failed to load InfiniteGrid:', error)
+        elements.forEach(element => !btf.isHidden(element) && showGalleryError(element))
+      }
     }
   }
 
@@ -926,17 +978,33 @@ document.addEventListener('DOMContentLoaded', () => {
     const recentPostsElement = document.getElementById('recent-posts')
     if (!(recentPostsElement && recentPostsElement.classList.contains('masonry'))) return
 
+    const containerElement = recentPostsElement.querySelector('.recent-post-items')
+    if (!containerElement) return
+
+    const hasResizeObserver = typeof ResizeObserver !== 'undefined'
+
     const init = () => {
-      const masonryItem = new InfiniteGrid.MasonryInfiniteGrid('.recent-post-items', {
-        gap: { horizontal: 10, vertical: 20 },
+      // The page may be replaced by pjax before the script finishes loading
+      if (!recentPostsElement.isConnected) return
+
+      const masonryItem = new InfiniteGrid.MasonryInfiniteGrid(containerElement, {
+        gap: { vertical: 20 },
         useTransform: true,
-        useResizeObserver: true
+        useResizeObserver: hasResizeObserver,
+        observeChildren: hasResizeObserver,
+        autoResize: !hasResizeObserver
       })
       masonryItem.renderItems()
       btf.addGlobalFn('pjaxCompleteOnce', () => { masonryItem.destroy() }, 'removeJustifiedIndexPostUI')
     }
 
-    typeof InfiniteGrid === 'function' ? init() : btf.getScript(`${GLOBAL_CONFIG.infinitegrid.js}`).then(init)
+    if (typeof InfiniteGrid === 'function') {
+      init()
+    } else {
+      btf.getScript(`${GLOBAL_CONFIG.infinitegrid.js}`)
+        .then(init)
+        .catch(err => console.error('[masonry] failed to load InfiniteGrid', err))
+    }
   }
 
   const unRefreshFn = () => {
@@ -982,8 +1050,6 @@ document.addEventListener('DOMContentLoaded', () => {
     goUpElement = document.getElementById('go-up')
     scrollPercentElement = goUpElement?.querySelector('.scroll-percent')
 
-    justifiedIndexPostUI()
-
     if (GLOBAL_CONFIG_SITE.pageType === 'post') {
       addPostOutdateNotice()
       GLOBAL_CONFIG.relativeDate.post && relativeDate(document.querySelectorAll('#post-meta time'))
@@ -993,6 +1059,9 @@ document.addEventListener('DOMContentLoaded', () => {
       addLastPushDate()
       toggleCardCategory()
     }
+
+    // Run after relativeDate so hidden <time> elements are measured correctly
+    justifiedIndexPostUI()
 
     GLOBAL_CONFIG_SITE.pageType === 'home' && scrollDownInIndex()
     scrollFn()
