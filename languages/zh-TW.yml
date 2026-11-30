@@ -119,5 +119,6 @@ Snackbar:
 
 loading: 載入中...
 load_more: 載入更多
+gallery_error: 畫廊載入失敗
 
 error404: 找不到頁面

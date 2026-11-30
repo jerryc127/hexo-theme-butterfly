@@ -51,6 +51,10 @@ if (theme.pwa && theme.pwa.enable)
 link(rel='stylesheet', href=url_for(theme.asset.main_css))
 link(rel='stylesheet', href=url_for(theme.asset.fontawesome))
 
+//- masonry
+if [6, 7].includes(theme.index_layout) && ['home', 'category', 'tag'].includes(globalPageType)
+  link(rel='preload' as='script' href=url_for(theme.asset.egjs_infinitegrid))
+
 if (theme.snackbar && theme.snackbar.enable)
   link(rel='stylesheet', href=url_for(theme.asset.snackbar_css) media="print" onload="this.media='all'")
 
