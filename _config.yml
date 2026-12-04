@@ -817,6 +817,13 @@ preloader:
   # pace theme (see https://codebyzach.github.io/pace/)
   pace_css_url:
 
+# First Paint Guard
+# Hide the raw page until the critical theme styles have loaded.
+# The timeout restores the page if a stylesheet cannot be loaded.
+first_paint_guard:
+  enable: true
+  timeout: 3000
+
 # Page Transition
 enter_transitions: true
 
