@@ -18,6 +18,8 @@ case globalPageType
 - var themeColorLight = theme.theme_color && theme.theme_color.enable && theme.theme_color.meta_theme_color_light || '#ffffff'
 - var themeColorDark = theme.theme_color && theme.theme_color.enable && theme.theme_color.meta_theme_color_dark || '#0d0d0d'
 - var themeColor = theme.display_mode === 'dark' ? themeColorDark : themeColorLight
+- var firstPaintGuard = theme.first_paint_guard && theme.first_paint_guard.enable
+- var firstPaintTimeout = Math.max(0, Number(theme.first_paint_guard && theme.first_paint_guard.timeout) || 3000)
 
 meta(charset='UTF-8')
 meta(http-equiv="X-UA-Compatible" content="IE=edge")
@@ -27,6 +29,56 @@ meta(name="author" content=pageAuthor)
 meta(name="copyright" content=pageCopyright)
 meta(name ="format-detection" content="telephone=no")
 meta(name="theme-color" content=themeColor)
+
+if firstPaintGuard
+  //- Avoid painting the raw HTML while critical theme styles are still loading.
+  style.
+    html.btf-first-paint { background-color: #{themeColorLight}; }
+    html.btf-first-paint[data-theme="dark"] { background-color: #{themeColorDark}; }
+    html.btf-first-paint body { visibility: hidden; }
+  script.
+    (() => {
+      const root = document.documentElement
+      root.classList.add('btf-first-paint')
+      root.setAttribute('aria-busy', 'true')
+
+      let finished = false
+      const timeout = window.setTimeout(reveal, #{firstPaintTimeout})
+
+      function reveal() {
+        if (finished) return
+        finished = true
+        window.clearTimeout(timeout)
+        root.classList.remove('btf-first-paint')
+        root.removeAttribute('aria-busy')
+      }
+
+      function revealAfterPaint() {
+        requestAnimationFrame(() => requestAnimationFrame(reveal))
+      }
+
+      function waitForCriticalStyles() {
+        const stylesheets = Array.from(document.querySelectorAll('link[data-btf-critical-css]'))
+        if (!stylesheets.length) {
+          revealAfterPaint()
+          return
+        }
+
+        Promise.all(stylesheets.map(link => {
+          if (link.sheet) return Promise.resolve()
+          return new Promise(resolve => {
+            link.addEventListener('load', resolve, { once: true })
+            link.addEventListener('error', resolve, { once: true })
+          })
+        })).then(revealAfterPaint)
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', waitForCriticalStyles, { once: true })
+      } else {
+        waitForCriticalStyles()
+      }
+    })()
 
 //- Open_Graph
 include ./head/Open_Graph.pug
@@ -48,8 +100,8 @@ if (theme.pwa && theme.pwa.enable)
   !=partial('includes/head/pwa', {}, {cache: true})
 
 //- main css
-link(rel='stylesheet', href=url_for(theme.asset.main_css))
-link(rel='stylesheet', href=url_for(theme.asset.fontawesome))
+link(rel='stylesheet', href=url_for(theme.asset.main_css) data-btf-critical-css)
+link(rel='stylesheet', href=url_for(theme.asset.fontawesome) data-btf-critical-css)
 
 //- masonry
 if [6, 7].includes(theme.index_layout) && ['home', 'category', 'tag'].includes(globalPageType)
